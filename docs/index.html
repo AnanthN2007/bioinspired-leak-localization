@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leak Localization Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Interactive simulator: a robot with a slow MOX gas sensor searches a factory for a chemical leak using moth-inspired and belief-based strategies.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: instrument-panel page. Live simulation + control rack on top, method and results below. */
+:root {
+  --bg: #f3f4f1;          /* concrete floor, slightly warm-grey */
+  --panel: #ffffff;
+  --ink: #1c2126;
+  --ink-2: #5b636b;
+  --rule: #d9dcd6;
+  --accent: #b8650a;      /* hazard amber: the gas */
+  --robot: #1f5fa8;
+  --good: #1d7a3a;
+  --bad: #b3261e;
+  --floor: #fbfbf9;
+  --equip: #3e464f;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15181b; --panel: #1d2125; --ink: #e8eaec; --ink-2: #9aa3ab; --rule: #2e343a;
+    --accent: #e89a3c; --robot: #6aa8ef; --good: #4cc274; --bad: #f2756b; --floor: #1a1e22; --equip: #59636d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15181b; --panel: #1d2125; --ink: #e8eaec; --ink-2: #9aa3ab; --rule: #2e343a;
+  --accent: #e89a3c; --robot: #6aa8ef; --good: #4cc274; --bad: #f2756b; --floor: #1a1e22; --equip: #59636d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 48px;
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: clamp(1.7rem, 3.2vw, 2.4rem); letter-spacing: -0.01em; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.02rem; }
+p { margin: 0; }
+.lede { color: var(--ink-2); max-width: 68ch; }
+.eyebrow { font: 500 0.72rem/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+header { display: grid; gap: 10px; }
+a { color: var(--robot); }
+
+.lab { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .lab { grid-template-columns: minmax(0, 1fr); } }
+.stage { display: grid; gap: 12px; min-width: 0; }
+.canvas-box { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; position: relative; }
+#world { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; cursor: crosshair; touch-action: manipulation; }
+#trace { display: block; width: 100%; height: 130px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font: 12px var(--font-mono); color: var(--ink-2); padding: 8px 12px; border-top: 1px solid var(--rule); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.stat { background: var(--panel); padding: 10px 12px; display: grid; gap: 2px; }
+.stat b { font: 500 1.05rem var(--font-mono); font-variant-numeric: tabular-nums; }
+.stat span { font: 500 0.68rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font: 500 0.8rem var(--font-mono); border: 1px solid currentColor; }
+.pill.ok { color: var(--good); } .pill.fail { color: var(--bad); } .pill.run { color: var(--accent); }
+
+.rack { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; display: grid; gap: 14px; }
+.rack fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.rack legend { font: 500 0.7rem var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); padding: 0; margin-bottom: 4px; }
+.field { display: grid; gap: 4px; }
+.field label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.86rem; }
+.field output { font: 0.82rem var(--font-mono); color: var(--accent); font-variant-numeric: tabular-nums; }
+select, input[type="number"] { width: 100%; font: inherit; font-size: 0.9rem; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--floor); color: var(--ink); }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.86rem; }
+.check input { margin-top: 4px; accent-color: var(--accent); }
+.hint { font-size: 0.78rem; color: var(--ink-2); }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: 500 0.88rem var(--font-body); padding: 8px 14px; border-radius: 4px; border: 1px solid var(--rule); background: var(--floor); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { text-align: center; padding: 6px; font-size: 0.82rem; cursor: pointer; background: var(--floor); }
+.seg input:checked + label { background: var(--ink); color: var(--panel); }
+.seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+section { display: grid; gap: 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.card p { font-size: 0.9rem; color: var(--ink-2); }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+.table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font: 500 0.7rem var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
+tr:last-child td { border-bottom: 0; }
+.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+figure { margin: 0; background: #fff; border: 1px solid var(--rule); border-radius: 6px; padding: 8px; display: grid; gap: 6px; min-width: 0; }
+figure img { width: 100%; height: auto; display: block; }
+figcaption { font-size: 0.8rem; color: #5b636b; padding: 0 4px 4px; }
+.progress { font: 0.82rem var(--font-mono); color: var(--ink-2); }
+footer { font-size: 0.82rem; color: var(--ink-2); border-top: 1px solid var(--rule); padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Bio-inspired engineering · sensor-aware simulation</span>
+    <h1>Leak Localization Lab</h1>
+    <p class="lede">A factory robot carries a slow metal-oxide gas sensor and has to find a chemical leak. The gas reaches it as patchy filaments, not a smooth gradient. Pick a search strategy, change how fast the sensor responds and how fast the robot drives, and watch what happens. Click the floor to move the leak.</p>
+  </header>
+
+  <div class="lab">
+    <div class="stage">
+      <div class="canvas-box">
+        <canvas id="world" width="1200" height="800" aria-label="Simulated factory floor with gas plume and robot"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--accent)"></i>gas filaments</span>
+          <span><i style="background:var(--robot)"></i>robot and path</span>
+          <span><i style="background:var(--bad)"></i>true leak</span>
+          <span><i style="background:var(--good)"></i>robot's leak estimate</span>
+          <span><i style="background:#7b4fd6"></i>belief (infotaxis)</span>
+        </div>
+      </div>
+      <div class="canvas-box">
+        <canvas id="trace" width="1200" height="260" aria-label="Sensor reading over time"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--accent)"></i>true gas at robot (as an ideal sensor would read it)</span>
+          <span><i style="background:var(--robot)"></i>MOX sensor reading</span>
+          <span><i style="background:var(--good)"></i>lag-corrected estimate (sensor-aware)</span>
+          <span>- - detection threshold</span>
+        </div>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+
+    <form class="rack" id="controls" autocomplete="off">
+      <div class="buttons">
+        <button type="button" class="primary" id="play">Pause</button>
+        <button type="button" id="reset">Restart</button>
+        <button type="button" id="newscen">New scenario</button>
+      </div>
+      <fieldset>
+        <legend>Search strategy</legend>
+        <div class="field">
+          <select id="strategy">
+            <option value="infotaxis">Infotaxis (belief map) + A* path</option>
+            <option value="moth">Moth surge-and-cast</option>
+            <option value="gradient">Gradient ascent</option>
+            <option value="random">Random walk</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" id="sensorAware"><span>Sensor-aware: correct the MOX lag before deciding</span></label>
+      </fieldset>
+      <fieldset>
+        <legend>Gas sensor (MOX)</legend>
+        <div class="field"><label for="tauRise">Response time τ <output id="tauRiseOut"></output></label><input type="range" id="tauRise" min="-1.6" max="2.3" step="0.05"></div>
+        <div class="field"><label for="decayRatio">Recovery / response ratio <output id="decayRatioOut"></output></label><input type="range" id="decayRatio" min="1" max="6" step="0.5"></div>
+        <div class="field"><label for="noise">Noise <output id="noiseOut"></output></label><input type="range" id="noise" min="0" max="0.2" step="0.01"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Robot</legend>
+        <div class="field"><label for="robotSpeed">Speed <output id="robotSpeedOut"></output></label><input type="range" id="robotSpeed" min="0.1" max="3" step="0.05"></div>
+        <p class="hint" id="vtau"></p>
+      </fieldset>
+      <fieldset>
+        <legend>Air flow</legend>
+        <div class="field"><label for="windSpeed">Wind speed <output id="windSpeedOut"></output></label><input type="range" id="windSpeed" min="0.2" max="2" step="0.05"></div>
+        <div class="field"><label for="windDir">Wind blows toward <output id="windDirOut"></output></label><input type="range" id="windDir" min="-180" max="180" step="5"></div>
+        <div class="field"><label for="driftStdDeg">Direction wander <output id="driftStdDegOut"></output></label><input type="range" id="driftStdDeg" min="0" max="45" step="1"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Display</legend>
+        <div class="field"><label for="simSpeed">Playback speed <output id="simSpeedOut"></output></label><input type="range" id="simSpeed" min="1" max="30" step="1"></div>
+        <label class="check"><input type="checkbox" id="showBelief" checked><span>Show belief map</span></label>
+        <label class="check"><input type="checkbox" id="showWind" checked><span>Show wind arrows</span></label>
+        <label class="check"><input type="checkbox" id="showSource" checked><span>Show the true leak</span></label>
+        <div class="field">
+          <span class="hint">Clicking the floor places the</span>
+          <div class="seg" role="radiogroup">
+            <input type="radio" name="place" id="placeLeak" value="leak" checked><label for="placeLeak">Leak</label>
+            <input type="radio" name="place" id="placeRobot" value="robot"><label for="placeRobot">Robot</label>
+          </div>
+        </div>
+        <div class="field"><label for="seed">Scenario seed</label><input type="number" id="seed" min="1" step="1"></div>
+      </fieldset>
+    </form>
+  </div>
+
+  <section id="compare">
+    <h2>Compare strategies on this setting</h2>
+    <p class="lede">Runs every strategy on the same randomized scenarios (leak, start point and wind turbulence vary; your sensor, speed and wind settings stay fixed). Runs in your browser; 10 trials take about half a minute.</p>
+    <div class="buttons">
+      <button type="button" class="primary" id="runBatch">Run 10 trials per strategy</button>
+      <span class="progress" id="batchProgress"></span>
+    </div>
+    <div class="table-wrap"><table id="batchTable">
+      <thead><tr><th>Strategy</th><th>Success</th><th>Median time [s]</th><th>Path efficiency</th><th>Median estimate error [m]</th><th>Collisions / trial</th></tr></thead>
+      <tbody><tr><td colspan="6" style="text-align:left;color:var(--ink-2)">Press the button to run the comparison.</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>What is being simulated</h2>
+    <div class="cards">
+      <div class="card"><h3>Factory and wind</h3><p>A 30 × 20 m hall with tanks, skids, pipe racks and a partition. Ventilation air flows around the equipment (a potential-flow solution on a 25 cm grid) and its direction wanders slowly. Air mixes harder in the wake of equipment.</p></div>
+      <div class="card"><h3>Filament plume</h3><p>The leak releases puffs of gas at random times. Each puff drifts with the wind, is pushed around by eddies and slowly grows and dilutes. Between puffs there is clean air, so the signal is intermittent, as in real plumes.</p></div>
+      <div class="card"><h3>MOX sensor</h3><p>Response follows a power law, <span class="mono">a·C<sup>0.6</sup></span>, with a first-order lag: it rises with time constant τ and recovers more slowly. Noise is added and a threshold decides “gas / no gas”. A fast robot can cross a filament before the sensor notices.</p></div>
+      <div class="card"><h3>Robot</h3><p>A differential-drive robot with a top speed, a turn-rate limit and a body radius. It knows the floor plan, measures local wind with an anemometer and bumps (and counts a collision) if it hits equipment.</p></div>
+    </div>
+    <h2>Strategies</h2>
+    <div class="cards">
+      <div class="card"><h3>Random walk</h3><p>Straight runs in random directions. The baseline every other strategy should beat.</p></div>
+      <div class="card"><h3>Gradient ascent</h3><p>Keeps its heading while the reading rises and turns randomly when it falls, like a bacterium. Patchy plumes give it false gradients.</p></div>
+      <div class="card"><h3>Moth surge-and-cast</h3><p>From the male moth: surge upwind on contact, cast crosswind in widening zig-zags when contact is lost, and sweep the hall crosswind when lost for long.</p></div>
+      <div class="card"><h3>Infotaxis + A*</h3><p>Keeps a probability map of where the leak could be, updated with every hit and miss, and moves where it expects to learn the most. Once the map is confident it plans an obstacle-free A* path to the most likely spot.</p></div>
+    </div>
+  </section>
+
+  <section id="results">
+    <h2>Benchmark results (Python simulator)</h2>
+    <p class="lede" id="resultsNote">From the reproducible Python benchmark: 100 identical randomized scenarios per strategy. Infotaxis + A* reached the leak in 98% of trials, moth surge-and-cast in 56%, random walk in 25% and gradient ascent in 20%. Across sensor response times τ and speeds v, the belief-based robot keeps its success while v·τ stays below about 3.3 m; correcting the sensor lag removes most of that limit.</p>
+    <div class="figs">
+      <figure><img src="figures/success_rate.png" alt="Success rate per strategy" loading="lazy"><figcaption>Success rate with 95% confidence intervals.</figcaption></figure>
+      <figure><img src="figures/time_to_find.png" alt="Time to reach the leak per strategy" loading="lazy"><figcaption>Time to reach the leak in successful trials.</figcaption></figure>
+      <figure><img src="figures/design_rule_collapse.png" alt="Success rate against speed times sensor time constant" loading="lazy"><figcaption>Speed × sensor lag: success depends on how far the robot travels during one sensor time constant.</figcaption></figure>
+      <figure><img src="figures/speed_vs_lag_infotaxis.png" alt="Heatmap of success rate over robot speed and sensor time constant for infotaxis" loading="lazy"><figcaption>Infotaxis success over robot speed and sensor response time.</figcaption></figure>
+    </div>
+  </section>
+
+  <footer>
+    Course project: Bio-Inspired Chemical Leak Localization for Autonomous Factory Robots. Source, Python simulator and report: <a href="https://github.com/AnanthN2007/bioinspired-leak-localization">github.com/AnanthN2007/bioinspired-leak-localization</a>. This page runs a JavaScript port of the same models.
+  </footer>
+</div>
+<script src="sim.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
