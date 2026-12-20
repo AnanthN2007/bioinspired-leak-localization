@@ -50,6 +50,10 @@ robot:
   speed: 0.5                # cruise speed [m/s]
   max_turn_rate: 1.5        # [rad/s]
   radius: 0.25              # body radius [m]
+  # Stereo "nostrils" (used only by the rat strategy): two extra MOX sensors of
+  # the same type on arms, `stereo_baseline` apart, `stereo_forward` ahead of the centre.
+  stereo_baseline: 0.6      # left-right separation [m]
+  stereo_forward: 0.2       # forward offset [m]
 
 trial:
   dt: 0.2

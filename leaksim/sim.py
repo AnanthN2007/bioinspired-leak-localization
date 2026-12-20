@@ -106,7 +106,15 @@ class Simulation:
             self.plume.step(spin_dt)
         self.sensor_params = MOXSensorParams.from_config(cfg["sensor"])
         self.sensor = MOXSensor(self.sensor_params, self.rng)
+        # Stereo pair: same sensor model, own noise stream, so adding it leaves every
+        # single-sensor trial bit-for-bit unchanged.
+        self.stereo_rng = np.random.default_rng(seed + 104729)
+        self.sensor_left = MOXSensor(self.sensor_params, self.stereo_rng)
+        self.sensor_right = MOXSensor(self.sensor_params, self.stereo_rng)
+        self.reading_left = self.reading_right = 0.0
         r = cfg["robot"]
+        self.stereo_baseline = r.get("stereo_baseline", 0.6)
+        self.stereo_forward = r.get("stereo_forward", 0.2)
         self.robot = Robot(self.fmap, self.start, heading=self.rng.uniform(-np.pi, np.pi),
                            max_speed=r["speed"], max_turn_rate=r["max_turn_rate"], radius=r["radius"])
         self.t = 0.0
@@ -123,12 +131,26 @@ class Simulation:
         r = self.cfg["robot"]
         return RobotLimits(r["speed"], r["max_turn_rate"], r["radius"])
 
+    def nostrils(self):
+        """World positions of the left and right stereo sensors."""
+        h, f, b = self.robot.heading, self.stereo_forward, 0.5 * self.stereo_baseline
+        cx, cy = self.robot.x + f * np.cos(h), self.robot.y + f * np.sin(h)
+        lx, ly = -np.sin(h), np.cos(h)  # unit vector to the robot's left
+        return (cx + b * lx, cy + b * ly), (cx - b * lx, cy - b * ly)
+
+    def step_stereo(self):
+        (xl, yl), (xr, yr) = self.nostrils()
+        self.conc_left, self.conc_right = (float(c) for c in
+                                           self.plume.concentration(np.array([xl, xr]), np.array([yl, yr])))
+        self.reading_left = self.sensor_left.step(self.conc_left, self.dt)
+        self.reading_right = self.sensor_right.step(self.conc_right, self.dt)
+
     def observe(self, reading):
         u, v = self.wind.at(self.robot.x, self.robot.y)
         n = self.cfg["wind"]["anemometer_noise"]
         return Observation(self.t, self.robot.x, self.robot.y, self.robot.heading, reading,
                            float(u) + n * self.rng.standard_normal(), float(v) + n * self.rng.standard_normal(),
-                           self.dt)
+                           self.dt, self.reading_left, self.reading_right)
 
 
 def run_trial(cfg, strategy_name, seed, record=False, record_every=2, strategy_params=None,
@@ -143,6 +165,7 @@ def run_trial(cfg, strategy_name, seed, record=False, record_every=2, strategy_p
     shortest = path_length(astar(strat.map, sim.start, sim.source) or [])
     conc = sim.plume.concentration(sim.robot.x, sim.robot.y)
     reading = sim.sensor.step(conc, sim.dt)
+    sim.step_stereo()
     strat.reset(sim.observe(reading))
     first_det = np.nan
     success = False
@@ -153,6 +176,7 @@ def run_trial(cfg, strategy_name, seed, record=False, record_every=2, strategy_p
         sim.plume.step(sim.dt)
         conc = sim.plume.concentration(sim.robot.x, sim.robot.y)
         reading = sim.sensor.step(conc, sim.dt)
+        sim.step_stereo()
         obs = sim.observe(reading)
         cmd = strat.step(obs)
         sim.robot.step(cmd.v, cmd.omega, sim.dt)
@@ -166,6 +190,7 @@ def run_trial(cfg, strategy_name, seed, record=False, record_every=2, strategy_p
             rec["reading"].append(reading)
             rec["conc"].append(conc)
             rec["mode"].append(strat.mode)
+            rec.setdefault("stereo", []).append((sim.reading_left, sim.reading_right))
             if k % record_every == 0:
                 b = strat.belief_map()
                 rec["frames"].append({

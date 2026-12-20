@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .interface import Strategy, wrap
+from .interface import SignalProcessor, Strategy, wrap
 from .planner import PathFollower, astar
 
 
@@ -137,6 +137,9 @@ class MothSurgeCast(Strategy):
                 self.cast_leg *= p.get("cast_growth", 1.4)
             angle = np.deg2rad(p.get("cast_angle", 75.0))
             return wrap(up + self.cast_side * angle), v
+        return self._search(obs, v)
+
+    def _search(self, obs, v):
         # SEARCH: zig-zag "lawnmower" - crosswind legs drifting along the wind axis,
         # reversing along-wind drift at the hall boundary. Crossing the wind maximises
         # the chance of intersecting the plume.
@@ -156,6 +159,97 @@ class MothSurgeCast(Strategy):
 
     def source_estimate(self):
         return self.best_pos
+
+
+# --------------------------------------------------------------------------- rat
+class RatStereoSniff(MothSurgeCast):
+    """Rat-inspired stereo sniffing (tropotaxis).
+
+    Rats compare the odour reaching their left and right nostrils and turn toward
+    the stronger side (Rajan et al., 2006, "Rats smell in stereo"); they also
+    sense airflow direction with their whiskers (Yu et al., 2016). The robot
+    carries two MOX sensors on arms, `stereo_baseline` apart:
+
+    * TRACK : while either nostril is in odour, head upwind but turn toward the
+              stronger nostril, by an angle proportional to the left/right
+              contrast (L - R) / (L + R). This keeps the robot inside the plume
+              instead of zig-zagging across it.
+    * SCAN  : contact lost -> sweep the head side to side like a casting moth,
+              but start on the side that smelled stronger last (memory of the
+              bilateral contrast), with short legs that widen slowly.
+    * SEARCH: lost for long -> the same crosswind lawnmower as the moth, so the
+              two strategies differ only in how they track a plume once found.
+
+    A simultaneous left/right comparison is not a comparison over time, so it is
+    less hurt by a slow sensor: both sides lag by the same amount.
+    """
+
+    name = "rat"
+
+    def reset(self, obs):
+        super().reset(obs)
+        win = self.params.get("stereo_window", 0.4)
+        mode = "deconv" if self.sensor_aware else "raw"
+        self.sig_l = SignalProcessor(self.sensor, mode, window=win)
+        self.sig_r = SignalProcessor(self.sensor, mode, window=win)
+        self.contrast = 0.0
+        self.last_side = self.rng.choice([-1, 1])
+        self.vals = (0.0, 0.0)
+
+    def step(self, obs):
+        rl = obs.reading_left if obs.reading_left is not None else obs.reading
+        rr = obs.reading_right if obs.reading_right is not None else obs.reading
+        hit_l = self.sig_l.update(rl, obs.dt)
+        hit_r = self.sig_r.update(rr, obs.dt)
+        self.signal.update(0.5 * (rl + rr), obs.dt)  # shown in the trace / UI
+        # Left/right comparison on the window-averaged raw readings: both sides lag
+        # equally, so their difference keeps its sign even with a slow sensor.
+        k = max(2, int(round(self.sig_l.window / obs.dt)))
+        vl, vr = float(np.mean(self.sig_l.buf[-k:])), float(np.mean(self.sig_r.buf[-k:]))
+        self.vals = (vl, vr)
+        m = max(rl, rr)
+        if m > self.best_reading:
+            self.best_reading = m
+            self.best_pos = np.array([obs.x, obs.y])
+        floor = self.params.get("contrast_floor", 0.5) * self.sensor.threshold
+        c = (vl - vr) / (vl + vr + floor)
+        a = 1 - np.exp(-obs.dt / self.params.get("contrast_tau", 0.6))
+        self.contrast += a * (c - self.contrast)
+        heading, speed = self.decide(obs, hit_l or hit_r)
+        return self.steer(obs, heading, speed)
+
+    def decide(self, obs, hit):
+        self.wind.update(obs)
+        up = wrap(self.wind.downwind + np.pi)
+        p = self.params
+        v = self.limits.max_speed
+        if hit:
+            if obs.t - self.t_last_hit > p.get("track_time", 2.5):
+                self.cast_leg = p.get("scan_leg", 1.0)
+            self.t_last_hit = obs.t
+            self.last_hit_pos = np.array([obs.x, obs.y])
+            if abs(self.contrast) > p.get("side_memory_min", 0.08):
+                self.last_side = 1 if self.contrast > 0 else -1
+        since = obs.t - self.t_last_hit
+        if since <= p.get("track_time", 2.5):
+            self.mode = "stereo track"
+            max_steer = np.deg2rad(p.get("max_steer", 70.0))
+            turn = float(np.clip(p.get("steer_gain", 1.5) * self.contrast, -1.0, 1.0)) * max_steer
+            return wrap(up + turn), v * p.get("track_speed", 1.0)
+        if since <= p.get("cast_time", 25.0):
+            if self.mode != "head scan":
+                # first sweep toward the side that smelled stronger last
+                self.cast_side = self.last_side
+                self.t_switch = obs.t + self.cast_leg
+                self.cast_leg *= p.get("scan_growth", 1.3)
+            self.mode = "head scan"
+            if obs.t >= self.t_switch:
+                self.cast_side *= -1
+                self.t_switch = obs.t + self.cast_leg
+                self.cast_leg *= p.get("scan_growth", 1.3)
+            angle = np.deg2rad(p.get("scan_angle", 70.0))
+            return wrap(up + self.cast_side * angle), v
+        return self._search(obs, v)
 
 
 # --------------------------------------------------------------------------- infotaxis
@@ -326,6 +420,9 @@ STRATEGIES = {
     # Sensor-aware variants: deconvolve the MOX lag before deciding.
     "moth_aware": (MothSurgeCast, {"sensor_aware": True}),
     "infotaxis_aware": (Infotaxis, {"sensor_aware": True}),
+    # Rat stereo sniffing: two gas sensors (left/right) + anemometer.
+    "rat": (RatStereoSniff, {}),
+    "rat_aware": (RatStereoSniff, {"sensor_aware": True}),
 }
 
 

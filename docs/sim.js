@@ -416,7 +416,11 @@
         if (o.t >= this.tSwitch) { this.castSide *= -1; this.tSwitch = o.t + this.castLeg; this.castLeg *= 1.4; }
         return [wrap(up + this.castSide * 75 * DEG), v];
       }
+      return this.search(o, v);
+    }
+    search(o, v) {
       this.mode = "search";
+      const dw = this.wind.downwind;
       let cross = dw + this.searchSide * Math.PI / 2;
       if (o.t >= this.searchNext || !this.map.rayFree(o.x, o.y, cross, 1.2)) {
         this.searchSide *= -1; this.searchNext = o.t + this.rng.uniform(20, 40); cross = dw + this.searchSide * Math.PI / 2;
@@ -424,6 +428,55 @@
       let along = this.searchAlong > 0 ? dw : dw + Math.PI;
       if (this.map.blocked(o.x + 2.5 * Math.cos(along), o.y + 2.5 * Math.sin(along), this.wall)) { this.searchAlong *= -1; along += Math.PI; }
       return [Math.atan2(Math.sin(cross) + 0.5 * Math.sin(along), Math.cos(cross) + 0.5 * Math.cos(along)), v];
+    }
+  }
+
+
+  // Rat stereo sniffing: two gas sensors (left/right "nostrils") + anemometer ("whiskers").
+  // Track: head upwind, turned toward the stronger nostril by an angle proportional to the
+  // left/right contrast. Lost: head scan, first toward the side that smelled stronger.
+  // Lost for long: the moth's crosswind lawnmower search.
+  class RatStereoSniff extends MothSurgeCast {
+    reset(o) {
+      super.reset(o);
+      const mode = this.opts.sensorAware ? "deconv" : "raw";
+      this.sigL = new SignalProcessor(this.sensor, mode, 0.4); this.sigR = new SignalProcessor(this.sensor, mode, 0.4);
+      this.contrast = 0; this.lastSide = this.rng.sign(); this.vals = [0, 0];
+    }
+    step(o) {
+      const rl = o.readingLeft ?? o.reading, rr = o.readingRight ?? o.reading;
+      const hl = this.sigL.update(rl, o.dt), hr = this.sigR.update(rr, o.dt);
+      this.signal.update(0.5 * (rl + rr), o.dt);
+      const k = Math.max(2, Math.round(0.4 / o.dt)), mean = (a) => a.reduce((p, q) => p + q, 0) / a.length;
+      const vl = mean(this.sigL.buf.slice(-k)), vr = mean(this.sigR.buf.slice(-k));
+      this.vals = [vl, vr];
+      const m = Math.max(rl, rr);
+      if (m > this.best) { this.best = m; this.bestPos = [o.x, o.y]; }
+      const c = (vl - vr) / (vl + vr + 0.5 * this.sensor.threshold);
+      this.contrast += (1 - Math.exp(-o.dt / 0.6)) * (c - this.contrast);
+      const [h, v] = this.decide(o, hl || hr);
+      return this.steer(o, h, v);
+    }
+    decide(o, hit) {
+      this.wind.update(o);
+      const up = wrap(this.wind.downwind + Math.PI), v = this.limits.maxSpeed;
+      if (hit) {
+        if (o.t - this.tHit > 2.5) this.castLeg = 1.0;
+        this.tHit = o.t;
+        if (Math.abs(this.contrast) > 0.08) this.lastSide = this.contrast > 0 ? 1 : -1;
+      }
+      const since = o.t - this.tHit;
+      if (since <= 2.5) {
+        this.mode = "stereo track";
+        return [wrap(up + clamp(1.5 * this.contrast, -1, 1) * 70 * DEG), v];
+      }
+      if (since <= 25) {
+        if (this.mode !== "head scan") { this.castSide = this.lastSide; this.tSwitch = o.t + this.castLeg; this.castLeg *= 1.3; }
+        this.mode = "head scan";
+        if (o.t >= this.tSwitch) { this.castSide *= -1; this.tSwitch = o.t + this.castLeg; this.castLeg *= 1.3; }
+        return [wrap(up + this.castSide * 70 * DEG), v];
+      }
+      return this.search(o, v);
     }
   }
 
@@ -522,7 +575,7 @@
     estimate() { let km = 0; for (let k = 1; k < this.b.length; k++) if (this.b[k] > this.b[km]) km = k; return [this.bx[km], this.by[km]]; }
   }
 
-  const STRATEGIES = { random: RandomWalk, gradient: GradientAscent, moth: MothSurgeCast, infotaxis: Infotaxis };
+  const STRATEGIES = { random: RandomWalk, gradient: GradientAscent, moth: MothSurgeCast, rat: RatStereoSniff, infotaxis: Infotaxis };
 
   // ================================================================== simulation
   let worldCache = null;
@@ -535,7 +588,7 @@
     strategy: "infotaxis", sensorAware: false, seed: 1,
     windSpeed: 0.8, windDir: 0, driftStdDeg: 15, turbulence: 0.02,
     tauRise: 1.0, decayRatio: 3.0, beta: 0.6, noise: 0.02, thresholdPpm: 0.4,
-    robotSpeed: 0.5, maxTurn: 1.5, radius: 0.25,
+    robotSpeed: 0.5, maxTurn: 1.5, radius: 0.25, stereoBaseline: 0.6, stereoForward: 0.2,
     dt: 0.2, maxTime: 300, successRadius: 1.0, source: null, start: null,
   };
 
@@ -554,6 +607,11 @@
       this.plume = new Plume(this.source, this.wind, fm, this.rng, { releaseRate: 2.5, strength: 1.5, r0: 0.1, growth: 0.006, meander: 0.2, maxAge: 90 });
       for (let t = 0; t < 60; t += 0.5) { this.wind.step(0.5); this.plume.step(0.5); }
       this.sensor = new MOXSensor({ a: 1, beta: o.beta, tauRise: o.tauRise, tauDecay: o.tauRise * o.decayRatio, noise: o.noise, thresholdPpm: o.thresholdPpm }, this.rng);
+      // Stereo pair (left/right "nostrils"): own noise stream so single-sensor runs are unchanged.
+      const srng = new RNG(o.seed * 104729 + 3);
+      const sp = { a: 1, beta: o.beta, tauRise: o.tauRise, tauDecay: o.tauRise * o.decayRatio, noise: o.noise, thresholdPpm: o.thresholdPpm };
+      this.sensorL = new MOXSensor(sp, srng); this.sensorR = new MOXSensor(sp, srng);
+      this.readingL = 0; this.readingR = 0; this.concL = 0; this.concR = 0;
       this.robot = new Robot(fm, start, scen.uniform(-Math.PI, Math.PI), { speed: o.robotSpeed, maxTurn: o.maxTurn, radius: o.radius });
       const map = new MapInfo(fm, o.radius + 0.15);
       const limits = { maxSpeed: o.robotSpeed, maxTurn: o.maxTurn, radius: o.radius };
@@ -564,11 +622,22 @@
       this.trace = []; this.firstDetection = null;
       this.conc = this.plume.conc(start[0], start[1]);
       this.reading = this.sensor.step(this.conc, o.dt);
+      this.stepStereo();
       this.strategy.reset(this.observe());
+    }
+    nostrils() {
+      const h = this.robot.heading, f = this.o.stereoForward, b = 0.5 * this.o.stereoBaseline;
+      const cx = this.robot.x + f * Math.cos(h), cy = this.robot.y + f * Math.sin(h), lx = -Math.sin(h), ly = Math.cos(h);
+      return [[cx + b * lx, cy + b * ly], [cx - b * lx, cy - b * ly]];
+    }
+    stepStereo() {
+      const [L, R] = this.nostrils();
+      this.concL = this.plume.conc(L[0], L[1]); this.concR = this.plume.conc(R[0], R[1]);
+      this.readingL = this.sensorL.step(this.concL, this.o.dt); this.readingR = this.sensorR.step(this.concR, this.o.dt);
     }
     observe() {
       const [u, v] = this.wind.at(this.robot.x, this.robot.y);
-      return { t: this.t, x: this.robot.x, y: this.robot.y, heading: this.robot.heading, reading: this.reading, windU: u + 0.05 * this.rng.normal(), windV: v + 0.05 * this.rng.normal(), dt: this.o.dt };
+      return { t: this.t, x: this.robot.x, y: this.robot.y, heading: this.robot.heading, reading: this.reading, windU: u + 0.05 * this.rng.normal(), windV: v + 0.05 * this.rng.normal(), dt: this.o.dt, readingLeft: this.readingL, readingRight: this.readingR };
     }
     step() {
       if (this.done) return;
@@ -576,12 +645,13 @@
       this.wind.step(dt); this.plume.step(dt);
       this.conc = this.plume.conc(this.robot.x, this.robot.y);
       this.reading = this.sensor.step(this.conc, dt);
+      this.stepStereo();
       const cmd = this.strategy.step(this.observe());
       this.robot.step(cmd.v, cmd.w, dt);
       this.t += dt;
       if (this.firstDetection === null && this.reading > this.sensor.threshold) this.firstDetection = this.t;
       this.trail.push([this.robot.x, this.robot.y]);
-      this.trace.push({ t: this.t, reading: this.reading, conc: this.conc, proc: this.strategy.signal.value });
+      this.trace.push({ t: this.t, reading: this.reading, conc: this.conc, proc: this.strategy.signal.value, left: this.readingL, right: this.readingR });
       if (this.trace.length > 2000) this.trace.shift();
       if (Math.hypot(this.robot.x - this.source[0], this.robot.y - this.source[1]) <= this.o.successRadius) { this.done = true; this.success = true; }
       else if (this.t >= this.o.maxTime) this.done = true;
