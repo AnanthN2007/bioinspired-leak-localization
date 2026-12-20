@@ -65,9 +65,34 @@ def test_trials_are_reproducible(cfg):
     assert r1.row() == r2.row()
 
 
-@pytest.mark.parametrize("name", ["random", "gradient", "moth", "infotaxis", "moth_aware", "infotaxis_aware"])
+@pytest.mark.parametrize("name", ["random", "gradient", "moth", "infotaxis", "moth_aware", "infotaxis_aware", "rat", "rat_aware"])
 def test_every_strategy_runs(cfg, name):
     c = load_config(overrides={"trial.max_time": 20.0})
     res, _ = run_trial(c, name, 1)
     assert res.time <= 20.0 + 1e-9
     assert res.collisions >= 0
+
+
+def test_rat_turns_toward_stronger_nostril():
+    from leaksim.control.interface import Observation, RobotLimits
+    from leaksim.control.strategies import make_strategy
+    occ = np.zeros((40, 40), dtype=bool)
+    m = MapInfo(occ, 0.5)
+    info = SensorInfo(threshold=0.5, tau_rise=1.0, tau_decay=3.0)
+    rat = make_strategy("rat", m, info, RobotLimits(0.5, 1.5, 0.25), np.random.default_rng(0))
+    # wind blows toward +x, so upwind is pi; left nostril smells much more
+    obs = lambda t: Observation(t, 10.0, 10.0, np.pi, 0.0, 0.8, 0.0, 0.2, reading_left=2.0, reading_right=0.6)
+    rat.reset(obs(0.0))
+    for k in range(1, 15):
+        cmd = rat.step(obs(0.2 * k))
+    assert rat.mode == "stereo track"
+    assert rat.contrast > 0.2
+    assert cmd.omega > 0  # turns left (counter-clockwise) toward the stronger side
+
+
+def test_stereo_sensors_do_not_change_single_sensor_runs(cfg):
+    # The stereo pair has its own noise stream, so the moth sees exactly what it saw before.
+    r, rec = run_trial(load_config(overrides={"trial.max_time": 30.0}), "moth", 7, record=True)
+    r2, _ = run_trial(load_config(overrides={"trial.max_time": 30.0, "robot.stereo_baseline": 1.2}), "moth", 7)
+    assert r.row() == r2.row()
+    assert len(rec["stereo"]) == len(rec["t"])

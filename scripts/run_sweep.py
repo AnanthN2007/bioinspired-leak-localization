@@ -28,7 +28,7 @@ import pandas as pd  # noqa: E402
 from leaksim.batch import run_many  # noqa: E402
 from leaksim.report import INK, INK2, _style, plt, sweep_heatmap  # noqa: E402
 from leaksim.sim import load_config  # noqa: E402
-from leaksim.viz import COLORS, LABELS  # noqa: E402
+from leaksim.viz import COLORS, LABELS, ORDER  # noqa: E402
 
 SPEEDS = [0.25, 0.5, 1.0, 1.5, 2.0, 3.0]
 TAUS = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
@@ -53,10 +53,12 @@ def safe_speed(speeds, rates, frac=0.9):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=20)
-    ap.add_argument("--strategies", nargs="+", default=["moth", "moth_aware", "infotaxis", "infotaxis_aware"])
+    ap.add_argument("--strategies", nargs="+", default=["moth", "moth_aware", "rat", "rat_aware", "infotaxis", "infotaxis_aware"])
     ap.add_argument("--out", default=str(ROOT / "results"))
     ap.add_argument("--seed0", type=int, default=5000)
     ap.add_argument("--distance", type=float, default=150.0, help="travel budget per trial [m]")
+    ap.add_argument("--append", action="store_true",
+                    help="keep existing results for strategies not listed and only run the listed ones")
     args = ap.parse_args()
     out = Path(args.out)
     (out / "figures").mkdir(parents=True, exist_ok=True)
@@ -73,7 +75,13 @@ def main():
                     jobs.append((cfg, s, args.seed0 + i, {}, {"speed": v, "tau": tau}))
     print(f"Running {len(jobs)} trials ...")
     df = pd.DataFrame(run_many(jobs))
+    if args.append and (out / "sweep.csv").exists():
+        old = pd.read_csv(out / "sweep.csv")
+        df = pd.concat([old[~old.strategy.isin(args.strategies)], df], ignore_index=True)
+    rank = {s: i for i, s in enumerate(ORDER)}
+    df = df.sort_values("strategy", key=lambda c: c.map(rank), kind="stable").reset_index(drop=True)
     df.to_csv(out / "sweep.csv", index=False)
+    strategies = list(dict.fromkeys(df.strategy))
 
     lines = ["# Design rule: sensor response time vs safe robot speed\n",
              f"Grid: speeds {SPEEDS} m/s x rise time constants {TAUS} s (recovery = 3x rise), "
@@ -81,7 +89,7 @@ def main():
              "`v_safe` = highest speed reaching at least 90% of the best success rate for that sensor.\n"]
     fits = {}
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    for s in args.strategies:
+    for s in strategies:
         g = df[df.strategy == s]
         table = g.pivot_table(index="tau", columns="speed", values="success", aggfunc="mean").loc[TAUS, SPEEDS].values
         vs, cens = zip(*[safe_speed(SPEEDS, table[i]) for i in range(len(TAUS))])
@@ -131,7 +139,7 @@ def main():
     lines.append("\n## Pooled design rule (success vs v*tau)\n")
     lines.append("| strategy | s_max | L50 [m] | k | L80 [m] -> keep v*tau below this |")
     lines.append("|---|---|---|---|---|")
-    for s in args.strategies:
+    for s in strategies:
         g = df[df.strategy == s].groupby(["tau", "speed"]).success.mean().reset_index()
         prod = (g.tau * g.speed).values
         y = g.success.values

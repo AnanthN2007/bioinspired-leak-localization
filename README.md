@@ -9,7 +9,7 @@ This repository contains:
 | What | Where |
 |---|---|
 | Reproducible Python simulator (factory, wind, filament plume, MOX sensor, robot) | `leaksim/` |
-| Four search strategies + sensor-aware variants, A* planning (hardware-agnostic, numpy only) | `leaksim/control/` |
+| Five search strategies (random, bacterium, moth, rat stereo sniffing, infotaxis) + sensor-aware variants, A* planning (hardware-agnostic, numpy only) | `leaksim/control/` |
 | Strategy benchmark, robustness sweeps | `scripts/run_benchmark.py` |
 | Speed vs sensor response time analysis and design rule | `scripts/run_sweep.py` |
 | Animations (GIF / MP4) | `scripts/make_animation.py`, `results/anim_*.gif` |
@@ -20,7 +20,7 @@ This repository contains:
 
 **Live demo:** https://ananthn2007.github.io/bioinspired-leak-localization/ (once GitHub Pages is switched on, see below).
 
-![Infotaxis demo](results/anim_infotaxis.gif)
+![Rat stereo sniffing demo](results/anim_rat.gif)
 
 ## Quick start
 
@@ -31,9 +31,9 @@ git clone https://github.com/AnanthN2007/bioinspired-leak-localization.git
 cd bioinspired-leak-localization
 pip install -r requirements.txt
 
-python -m pytest                                   # 11 quick tests, a few seconds
+python -m pytest                                   # 15 quick tests, a few seconds
 python scripts/plume_diagnostics.py                # plume snapshot + intermittency check
-python scripts/make_animation.py --strategy moth   # results/anim_moth.gif
+python scripts/make_animation.py --strategy rat    # results/anim_rat.gif
 python scripts/run_benchmark.py --trials 100       # ~10 min on 4 cores
 python scripts/run_sweep.py --trials 30            # ~25 min on 4 cores
 python scripts/build_site.py                       # copy the new figures into the website
@@ -55,7 +55,7 @@ All parameters live in [`configs/factory_default.yaml`](configs/factory_default.
 
 **MOX sensor** (`leaksim/sensor.py`). Steady-state response `a·C^β` (β = 0.6), first-order dynamics with a rise time constant τ and a slower recovery time constant (3τ by default), additive noise and a detection threshold (0.4 ppm).
 
-**Robot** (`leaksim/robot.py`). Differential drive with a top speed, turn-rate limit and 0.25 m body radius. Hitting equipment stops it and counts a collision.
+**Robot** (`leaksim/robot.py`). Differential drive with a top speed, turn-rate limit and 0.25 m body radius. Hitting equipment stops it and counts a collision. For the rat strategy it also carries a stereo pair: two more MOX sensors of the same type on arms, 0.6 m apart and 0.2 m ahead of the centre (`robot.stereo_baseline`, `robot.stereo_forward`). The pair has its own noise stream, so adding it changes no single-sensor result.
 
 ## The strategies
 
@@ -64,8 +64,9 @@ All strategies use one interface (`leaksim/control/interface.py`): an `Observati
 * **Random walk.** Straight runs in random directions. Baseline.
 * **Gradient ascent.** Run-and-tumble: keep going while the reading rises, turn randomly when it does not.
 * **Moth surge-and-cast.** Surge upwind on contact; cast crosswind in widening zig-zags when contact is lost; sweep crosswind across the hall (lawnmower) when lost for long.
+* **Rat stereo sniffing** (`rat`). Rats compare the odour at their left and right nostrils and turn toward the stronger side (Rajan et al., 2006), and feel the airflow with their whiskers (Yu et al., 2016). While either sensor is in gas the robot heads upwind, turned toward the stronger sensor by an angle proportional to the left/right contrast (L − R)/(L + R). When contact is lost it scans side to side, starting on the side that smelled stronger last; when lost for long it uses the moth's crosswind sweep, so rat and moth differ only in how they track.
 * **Infotaxis + A\*.** A probability map of the leak position, updated with every hit and miss through a plume-shaped detection model. Moves go where the expected entropy drops most (Vergassola et al., 2007). Once 50% of the probability lies within 1.5 m of the best cell, A* plans an obstacle-free path there.
-* **Sensor-aware variants** (`moth_aware`, `infotaxis_aware`). They invert the sensor's first-order lag (`C_now ≈ y + τ·dy/dt`, from two averaging windows) to estimate the gas the sensor is seeing *now*, and infotaxis attributes each observation to where the robot actually was.
+* **Sensor-aware variants** (`moth_aware`, `rat_aware`, `infotaxis_aware`). They invert the sensor's first-order lag (`C_now ≈ y + τ·dy/dt`, from two averaging windows) to estimate the gas the sensor is seeing *now*, and infotaxis attributes each observation to where the robot actually was.
 
 ## Metrics
 
@@ -100,4 +101,6 @@ See [`report/results_draft.md`](report/results_draft.md) for the write-up. Table
 * Vergassola, M., Villermaux, E., & Shraiman, B. I. (2007). 'Infotaxis' as a strategy for searching without gradients. *Nature*, 445, 406–409.
 * Kennedy, J. S. (1983). Zigzagging and casting as a programmed response to wind-borne odour: a review. *Physiological Entomology*, 8, 109–120.
 * Lilienthal, A., & Duckett, T. (2004). Building gas concentration gridmaps with a mobile robot. *Robotics and Autonomous Systems*, 48, 3–16.
+* Rajan, R., Clement, J. P., & Bhalla, U. S. (2006). Rats smell in stereo. *Science*, 311, 666–670. https://doi.org/10.1126/science.1122096
+* Yu, Y. S. W., Graff, M. M., Bresee, C. S., Man, Y. B., & Hartmann, M. J. Z. (2016). Whiskers aid anemotaxis in rats. *Science Advances*, 2, e1600716. https://doi.org/10.1126/sciadv.1600716
 * Martinez, D., Rochel, O., & Hugues, E. (2006). A biomimetic robot for tracking specific odors in turbulent plumes. *Autonomous Robots*, 20, 185–195.

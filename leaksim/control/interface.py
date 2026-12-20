@@ -4,7 +4,8 @@ Nothing in leaksim.control imports the simulator. A strategy sees only what a
 real robot would have:
 
 * an Observation each control tick: time, pose from odometry, the raw gas
-  sensor reading, and the local wind from an anemometer;
+  sensor reading, the local wind from an anemometer and, for robots that carry
+  a stereo pair, the readings of a left and a right gas sensor;
 * a MapInfo: the factory's occupancy grid (factories have floor plans);
 * a SensorInfo: the datasheet values of the gas sensor (threshold, time constants).
 
@@ -32,6 +33,10 @@ class Observation:
     wind_u: float       # measured wind, world frame [m/s]
     wind_v: float
     dt: float
+    # Optional stereo pair ("nostrils"): two extra MOX sensors on short arms to the
+    # left and right of the nose. Only the rat strategy uses them; None if absent.
+    reading_left: float | None = None
+    reading_right: float | None = None
 
 
 @dataclass

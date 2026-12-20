@@ -1,251 +1,392 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Leak Localization Lab</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="Interactive simulator: a robot with a slow MOX gas sensor searches a factory for a chemical leak using moth-inspired and belief-based strategies.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scent Trail Lab</title>
+<meta name="claude:search" content="An interactive simulator in which a factory robot searches for a chemical leak using search strategies copied from animals: a bacterium, a moth, a rat that smells in stereo, and an information-seeking insect model. You pick the animal, tune the gas sensor, robot speed and air flow, and watch the robot follow gas filaments, then compare strategies over many trials. Deep teal page with coral gas puffs, animal icons, live nostril readout and benchmark charts. Also called a bio-inspired odour source localization demo or plume tracking lab.">
+<meta name="description" content="Interactive simulator: a robot with slow MOX gas sensors finds a factory leak using strategies borrowed from bacteria, moths and rats.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Outfit:wght@500;700&display=swap">
 <style>
-/* Layout: instrument-panel page. Live simulation + control rack on top, method and results below. */
 :root {
-  --bg: #f3f4f1;          /* concrete floor, slightly warm-grey */
-  --panel: #ffffff;
-  --ink: #1c2126;
-  --ink-2: #5b636b;
-  --rule: #d9dcd6;
-  --accent: #b8650a;      /* hazard amber: the gas */
-  --robot: #1f5fa8;
-  --good: #1d7a3a;
-  --bad: #b3261e;
-  --floor: #fbfbf9;
-  --equip: #3e464f;
-  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
-  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   color-scheme: light;
+  --band: #0f3d3e; --band-2: #145253; --band-ink: #eaf4f2; --band-ink-2: #a9cbc6;
+  --bg: #ffffff; --panel: #f2f6f5; --ink: #13201f; --ink-2: #4b5d5b; --rule: #d5dfdd;
+  --gas: #f0532e; --robot: #0f5e9c; --good: #18804a; --bad: #c62828; --belief: #8a4fd0;
+  --floor: #fbfcfb; --equip: #2f403f; --left: #0f7fa8; --right: #d9822b;
+  --display: "Outfit", "Segoe UI", system-ui, sans-serif;
+  --body: "Figtree", "Segoe UI", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #15181b; --panel: #1d2125; --ink: #e8eaec; --ink-2: #9aa3ab; --rule: #2e343a;
-    --accent: #e89a3c; --robot: #6aa8ef; --good: #4cc274; --bad: #f2756b; --floor: #1a1e22; --equip: #59636d;
     color-scheme: dark;
+    --band: #0b2c2d; --band-2: #10393a; --band-ink: #e6f2f0; --band-ink-2: #93b9b4;
+    --bg: #0d1415; --panel: #142022; --ink: #e5eeec; --ink-2: #9db1ae; --rule: #263a3c;
+    --gas: #ff7552; --robot: #6db8ff; --good: #52c98a; --bad: #ff6b6b; --belief: #b88cff;
+    --floor: #101a1b; --equip: #5b706e; --left: #4cc3ea; --right: #ffab5c;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #15181b; --panel: #1d2125; --ink: #e8eaec; --ink-2: #9aa3ab; --rule: #2e343a;
-  --accent: #e89a3c; --robot: #6aa8ef; --good: #4cc274; --bad: #f2756b; --floor: #1a1e22; --equip: #59636d;
   color-scheme: dark;
+  --band: #0b2c2d; --band-2: #10393a; --band-ink: #e6f2f0; --band-ink-2: #93b9b4;
+  --bg: #0d1415; --panel: #142022; --ink: #e5eeec; --ink-2: #9db1ae; --rule: #263a3c;
+  --gas: #ff7552; --robot: #6db8ff; --good: #52c98a; --bad: #ff6b6b; --belief: #b88cff;
+  --floor: #101a1b; --equip: #5b706e; --left: #4cc3ea; --right: #ffab5c;
 }
-* { box-sizing: border-box; }
-html, body { margin: 0; }
-body {
-  background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body);
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 24px 48px;
-}
-.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 28px; }
-h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.15; }
-h1 { font-size: clamp(1.7rem, 3.2vw, 2.4rem); letter-spacing: -0.01em; }
-h2 { font-size: 1.35rem; }
-h3 { font-size: 1.02rem; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 72px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--body); overflow-x: clip; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.08; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2rem, 4.6vw, 3.25rem); font-weight: 700; }
+h2 { font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 700; }
+h3 { font-size: 1.1rem; font-weight: 600; }
 p { margin: 0; }
-.lede { color: var(--ink-2); max-width: 68ch; }
-.eyebrow { font: 500 0.72rem/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
-header { display: grid; gap: 10px; }
-a { color: var(--robot); }
+a { color: inherit; }
+.in { max-width: 1240px; margin: 0 auto; padding-inline: max(16px, 3vw); }
+.num { font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; }
+:focus-visible { outline: 3px solid var(--gas); outline-offset: 2px; }
 
-.lab { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
-@media (max-width: 900px) { .lab { grid-template-columns: minmax(0, 1fr); } }
-.stage { display: grid; gap: 12px; min-width: 0; }
-.canvas-box { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; position: relative; }
+/* ------------------------------------------------ top band */
+.top { background: var(--band); color: var(--band-ink); }
+.top .in { display: grid; gap: 14px; padding-block: 22px 26px; }
+.nav { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; font-size: 0.95rem; }
+.nav b { font-family: var(--display); font-size: 1.05rem; margin-right: auto; display: flex; gap: 10px; align-items: center; }
+.nav a { color: var(--band-ink-2); text-decoration: none; padding: 8px 0; }
+.nav a:hover { color: var(--band-ink); }
+.top p.lede { color: var(--band-ink-2); max-width: 66ch; font-size: 1.05rem; }
+
+/* ------------------------------------------------ lab */
+.labband { background: var(--band); padding-bottom: 28px; }
+.lab { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+@media (max-width: 960px) { .lab { grid-template-columns: minmax(0, 1fr); } }
+.stage { display: grid; gap: 12px; }
+.screen { position: relative; border-radius: 14px; overflow: hidden; background: var(--floor); box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
 #world { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; cursor: crosshair; touch-action: manipulation; }
-#trace { display: block; width: 100%; height: 130px; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font: 12px var(--font-mono); color: var(--ink-2); padding: 8px 12px; border-top: 1px solid var(--rule); }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.hud { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.chip { background: color-mix(in srgb, var(--bg) 88%, transparent); color: var(--ink); border-radius: 999px; padding: 4px 12px; font-size: 0.85rem; font-weight: 600; backdrop-filter: blur(4px); }
+.chip.ok { color: var(--good); } .chip.fail { color: var(--bad); } .chip.run { color: var(--gas); }
 
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
-.stat { background: var(--panel); padding: 10px 12px; display: grid; gap: 2px; }
-.stat b { font: 500 1.05rem var(--font-mono); font-variant-numeric: tabular-nums; }
-.stat span { font: 500 0.68rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
-.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font: 500 0.8rem var(--font-mono); border: 1px solid currentColor; }
-.pill.ok { color: var(--good); } .pill.fail { color: var(--bad); } .pill.run { color: var(--accent); }
+.organs { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 640px) { .organs { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--bg); color: var(--ink); border-radius: 14px; padding: 14px 16px; display: grid; gap: 8px; align-content: start; }
+.card h3 { font-size: 0.98rem; }
+.card .sub { color: var(--ink-2); font-size: 0.86rem; }
+.nose { display: grid; gap: 6px; }
+.nostril { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) 3.6em; gap: 8px; align-items: center; font-size: 0.86rem; }
+.meter { height: 12px; border-radius: 6px; background: var(--panel); overflow: hidden; position: relative; }
+.meter i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 6px; transition: width .12s linear; }
+.meter .thr { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); opacity: .55; }
+.gauge { display: grid; grid-template-columns: 4em minmax(0, 1fr) 4em; gap: 8px; align-items: center; font-size: 0.8rem; color: var(--ink-2); }
+.gauge .track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--left), var(--panel) 50%, var(--right)); position: relative; }
+.gauge .needle { position: absolute; top: -5px; width: 4px; height: 20px; border-radius: 2px; background: var(--ink); left: 50%; transform: translateX(-50%); transition: left .12s linear; }
+.gauge span:last-child { text-align: right; }
+.whisk { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; }
+.whisk svg { width: 64px; height: 64px; }
 
-.rack { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; display: grid; gap: 14px; }
-.rack fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
-.rack legend { font: 500 0.7rem var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); padding: 0; margin-bottom: 4px; }
+.tracebox { background: var(--bg); border-radius: 14px; overflow: hidden; }
+#trace { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 260; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8rem; color: var(--ink-2); padding: 6px 14px 10px; }
+.key i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.stat { background: var(--band-2); color: var(--band-ink); border-radius: 12px; padding: 10px 12px; display: grid; gap: 1px; }
+.stat span { font-size: 0.78rem; color: var(--band-ink-2); }
+.stat b { font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* control panel */
+.panel { background: var(--bg); border-radius: 14px; display: grid; gap: 0; overflow: hidden; }
+.transport { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 14px; }
+.btn { min-height: 44px; border-radius: 10px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); font-weight: 600; cursor: pointer; padding: 8px 12px; }
+.btn.go { background: var(--gas); border-color: var(--gas); color: #fff; }
+.btn:disabled { opacity: .55; cursor: default; }
+.tabs { display: flex; border-bottom: 1px solid var(--rule); padding-inline: 8px; overflow-x: auto; }
+.tabs button { flex: none; background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 10px 8px; min-height: 44px; color: var(--ink-2); font-weight: 600; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--gas); }
+.pane { padding: 14px; display: grid; gap: 14px; }
+.pane[hidden] { display: none; }
+.animals { display: grid; gap: 8px; }
+.animal { position: relative; }
+.animal input { position: absolute; opacity: 0; pointer-events: none; }
+.animal label { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--rule); cursor: pointer; }
+.animal label svg { width: 48px; height: 40px; color: var(--ink-2); }
+.animal label b { display: block; font-size: 0.95rem; }
+.animal label small { display: block; color: var(--ink-2); font-size: 0.8rem; line-height: 1.35; }
+.animal input:checked + label { border-color: var(--gas); background: color-mix(in srgb, var(--gas) 10%, var(--bg)); }
+.animal input:checked + label svg { color: var(--gas); }
+.animal input:focus-visible + label { outline: 3px solid var(--gas); outline-offset: 2px; }
 .field { display: grid; gap: 4px; }
-.field label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.86rem; }
-.field output { font: 0.82rem var(--font-mono); color: var(--accent); font-variant-numeric: tabular-nums; }
-select, input[type="number"] { width: 100%; font: inherit; font-size: 0.9rem; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--floor); color: var(--ink); }
-input[type="range"] { width: 100%; accent-color: var(--accent); }
-.check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.86rem; }
-.check input { margin-top: 4px; accent-color: var(--accent); }
-.hint { font-size: 0.78rem; color: var(--ink-2); }
-.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-button { font: 500 0.88rem var(--font-body); padding: 8px 14px; border-radius: 4px; border: 1px solid var(--rule); background: var(--floor); color: var(--ink); cursor: pointer; }
-button.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
-button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; }
+.field label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.92rem; font-weight: 500; }
+.field output { color: var(--gas); font-weight: 600; font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--gas); min-height: 28px; }
+input[type="number"] { width: 100%; font-size: 16px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); }
+.toggle { display: flex; gap: 10px; align-items: flex-start; font-size: 0.92rem; cursor: pointer; }
+.toggle input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--gas); flex: none; }
+.hint { font-size: 0.84rem; color: var(--ink-2); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 10px; overflow: hidden; border: 1px solid var(--rule); }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
-.seg label { text-align: center; padding: 6px; font-size: 0.82rem; cursor: pointer; background: var(--floor); }
-.seg input:checked + label { background: var(--ink); color: var(--panel); }
-.seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: -2px; }
+.seg label { text-align: center; padding: 10px; cursor: pointer; font-weight: 600; font-size: 0.9rem; background: var(--panel); }
+.seg input:checked + label { background: var(--band); color: var(--band-ink); }
+.seg input:focus-visible + label { outline: 3px solid var(--gas); outline-offset: -3px; }
 
-section { display: grid; gap: 14px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; }
-.card p { font-size: 0.9rem; color: var(--ink-2); }
-code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
-.table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; }
-table { border-collapse: collapse; width: 100%; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
-th, td { padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
-th:first-child, td:first-child { text-align: left; }
-th { font: 500 0.7rem var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
-tr:last-child td { border-bottom: 0; }
+/* ------------------------------------------------ lower sections */
+section.band { padding-block: 48px; }
+section.alt { background: var(--panel); }
+section.deep { background: var(--band); color: var(--band-ink); }
+section.deep .lede { color: var(--band-ink-2); }
+.head { display: grid; gap: 10px; margin-bottom: 22px; }
+.lede { color: var(--ink-2); max-width: 70ch; font-size: 1.02rem; }
+
+.playbook { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.beast { background: var(--bg); border-radius: 16px; padding: 18px; display: grid; gap: 10px; align-content: start; border: 1px solid var(--rule); }
+.beast svg { width: 72px; height: 56px; color: var(--gas); }
+.beast dl { margin: 0; display: grid; gap: 6px; font-size: 0.92rem; }
+.beast dt { font-weight: 700; font-size: 0.82rem; color: var(--ink-2); }
+.beast dd { margin: 0; }
+.beast .score { display: flex; align-items: baseline; gap: 8px; border-top: 1px solid var(--rule); padding-top: 10px; }
+.beast .score b { font-family: var(--display); font-size: 2rem; color: var(--gas); }
+.beast .score span { color: var(--ink-2); font-size: 0.86rem; }
+.beast.new { border: 2px solid var(--gas); }
+
+.map { display: grid; gap: 8px; }
+.maprow { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); gap: 10px; align-items: center; }
+.maprow > div { background: var(--band-2); border-radius: 12px; padding: 12px 14px; }
+.maprow b { display: block; }
+.maprow small { color: var(--band-ink-2); font-size: 0.86rem; display: block; }
+.maprow .arrow { text-align: center; color: var(--gas); font-size: 1.4rem; background: none; padding: 0; }
+@media (max-width: 600px) { .maprow { grid-template-columns: minmax(0, 1fr); } .maprow .arrow { transform: rotate(90deg); } }
+
+.cmp { display: grid; gap: 6px; }
+.cmprow { display: grid; grid-template-columns: minmax(0, 13em) minmax(0, 1fr) repeat(4, minmax(0, 6.5em)); gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 0.92rem; }
+.cmprow.headrow { background: none; font-size: 0.8rem; color: var(--ink-2); font-weight: 600; padding-block: 0; }
+.cmprow .bar { height: 14px; border-radius: 7px; background: var(--panel); overflow: hidden; display: flex; align-items: center; }
+.cmprow .bar i { display: block; height: 100%; background: var(--gas); border-radius: 7px; }
+.cmprow .pct { font-weight: 700; margin-left: 8px; }
+.cmprow > span { text-align: right; font-variant-numeric: tabular-nums; }
+.cmprow .lab { display: flex; align-items: center; }
+@media (max-width: 760px) {
+  .cmprow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cmprow.headrow { display: none; }
+  .cmprow > span { text-align: left; font-size: 0.84rem; color: var(--ink-2); }
+  .cmprow > span::before { content: attr(data-l) ": "; }
+}
+.progress { color: var(--ink-2); font-size: 0.92rem; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; }
+
 .figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
-figure { margin: 0; background: #fff; border: 1px solid var(--rule); border-radius: 6px; padding: 8px; display: grid; gap: 6px; min-width: 0; }
+figure { margin: 0; background: #fff; border-radius: 14px; padding: 10px; display: grid; gap: 6px; align-content: start; border: 1px solid var(--rule); }
 figure img { width: 100%; height: auto; display: block; }
-figcaption { font-size: 0.8rem; color: #5b636b; padding: 0 4px 4px; }
-.progress { font: 0.82rem var(--font-mono); color: var(--ink-2); }
-footer { font-size: 0.82rem; color: var(--ink-2); border-top: 1px solid var(--rule); padding-top: 16px; }
-@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+figcaption { font-size: 0.86rem; color: #4b5d5b; padding: 0 4px 4px; }
+.big { display: grid; gap: 10px; margin-bottom: 26px; }
+.bigrow { display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 1fr) 3.5em; gap: 12px; align-items: center; }
+.bigrow .bar { height: 22px; border-radius: 6px; background: var(--rule); overflow: hidden; }
+.bigrow .bar i { display: block; height: 100%; background: var(--ink-2); }
+.bigrow.hl .bar i { background: var(--gas); }
+.bigrow.hl b { color: var(--gas); }
+.bigrow b { font-family: var(--display); font-size: 1.25rem; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .bigrow { grid-template-columns: minmax(0, 1fr) 3.5em; } .bigrow .bar { grid-column: 1 / -1; grid-row: 2; } }
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 26px; }
+.finding { border-left: 4px solid var(--gas); padding: 4px 0 4px 14px; }
+.finding b { display: block; font-family: var(--display); font-size: 1.15rem; margin-bottom: 4px; }
+.finding p { color: var(--ink-2); font-size: 0.95rem; }
+
+.model { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.model .card { background: var(--bg); border: 1px solid var(--rule); }
+.model .card p { color: var(--ink-2); font-size: 0.93rem; }
+footer { background: var(--band); color: var(--band-ink-2); font-size: 0.9rem; }
+footer .in { padding-block: 28px; display: grid; gap: 6px; }
+footer a { color: var(--band-ink); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <span class="eyebrow">Bio-inspired engineering · sensor-aware simulation</span>
-    <h1>Leak Localization Lab</h1>
-    <p class="lede">A factory robot carries a slow metal-oxide gas sensor and has to find a chemical leak. The gas reaches it as patchy filaments, not a smooth gradient. Pick a search strategy, change how fast the sensor responds and how fast the robot drives, and watch what happens. Click the floor to move the leak.</p>
-  </header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-random" viewBox="0 0 48 40"><path d="M4 32 L12 22 L9 12 L20 15 L24 6 L30 18 L40 14 L36 26 L44 34" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 4.5"/><circle cx="44" cy="34" r="3.2" fill="currentColor"/></symbol>
+    <symbol id="i-gradient" viewBox="0 0 48 40"><rect x="12" y="12" width="26" height="14" rx="7" fill="currentColor"/><path d="M12 19 C7 15 6 23 1 19 M13 15 C8 9 6 16 2 10 M13 23 C8 29 6 22 2 29" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="31" cy="19" r="2.2" fill="var(--bg)"/></symbol>
+    <symbol id="i-moth" viewBox="0 0 48 40"><path d="M24 12 C20 4 6 2 4 10 C2 18 12 22 22 20 C14 24 8 30 12 35 C16 39 22 32 24 26 C26 32 32 39 36 35 C40 30 34 24 26 20 C36 22 46 18 44 10 C42 2 28 4 24 12 Z" fill="currentColor"/><path d="M23 12 C21 7 17 4 14 3 M25 12 C27 7 31 4 34 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><rect x="22.6" y="11" width="2.8" height="17" rx="1.4" fill="var(--bg)" opacity=".5"/></symbol>
+    <symbol id="i-rat" viewBox="0 0 48 40"><path d="M6 26 C6 18 14 13 24 14 C30 14 34 17 38 21 L45 24 C46 25 45 27 43 27 L36 29 C33 31 28 32 22 32 L12 32 C8 32 6 29 6 26 Z" fill="currentColor"/><circle cx="31" cy="14" r="4.6" fill="currentColor"/><circle cx="31" cy="14" r="2.3" fill="var(--bg)" opacity=".55"/><circle cx="38" cy="22" r="1.4" fill="var(--bg)"/><path d="M6 27 C0 29 0 36 6 37 C10 38 12 35 16 36" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M44 25 L48 21 M44 26 L48 26 M44 27 L48 31" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></symbol>
+    <symbol id="i-infotaxis" viewBox="0 0 48 40"><circle cx="30" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".35"/><circle cx="30" cy="20" r="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".6"/><circle cx="30" cy="20" r="4.5" fill="currentColor"/><path d="M4 34 C10 32 12 26 18 25 M4 34 C9 36 14 33 18 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-nose" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="2" opacity=".35"/></symbol>
+  </defs>
+</svg>
 
-  <div class="lab">
+<header class="top">
+  <div class="in">
+    <nav class="nav" aria-label="Sections">
+      <b><svg width="30" height="24" aria-hidden="true" style="color:var(--gas)"><use href="#i-rat"/></svg>Scent Trail Lab</b>
+      <a href="#lab">Simulator</a><a href="#animals">Animals</a><a href="#biology">Biology to robot</a><a href="#compare">Compare</a><a href="#results">Results</a><a href="#model">Model</a>
+    </nav>
+    <h1>Find a chemical leak the way animals find a scent</h1>
+    <p class="lede">A factory robot with slow metal-oxide gas sensors hunts for a leak. Gas arrives as patchy puffs, not a smooth gradient, so the robot borrows tricks from a bacterium, a moth and a rat that smells in stereo. Pick an animal, tune the sensor and the air, and click the floor to move the leak.</p>
+  </div>
+</header>
+
+<div class="labband" id="lab">
+  <div class="in lab">
     <div class="stage">
-      <div class="canvas-box">
-        <canvas id="world" width="1200" height="800" aria-label="Simulated factory floor with gas plume and robot"></canvas>
-        <div class="legend">
-          <span><i style="background:var(--accent)"></i>gas filaments</span>
-          <span><i style="background:var(--robot)"></i>robot and path</span>
-          <span><i style="background:var(--bad)"></i>true leak</span>
-          <span><i style="background:var(--good)"></i>robot's leak estimate</span>
-          <span><i style="background:#7b4fd6"></i>belief (infotaxis)</span>
+      <div class="screen">
+        <canvas id="world" width="1200" height="800" aria-label="Simulated factory floor with gas puffs, wind arrows and the robot"></canvas>
+        <div class="hud" id="hud"></div>
+      </div>
+
+      <div class="organs">
+        <div class="card">
+          <h3 id="noseTitle">Nose</h3>
+          <div class="nose" id="nose"></div>
+          <div class="gauge" id="gaugeRow"><span>left</span><div class="track"><div class="needle" id="needle"></div></div><span>right</span></div>
+          <p class="sub" id="noseNote"></p>
+        </div>
+        <div class="card">
+          <h3>Whiskers: airflow</h3>
+          <div class="whisk">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" stroke-width="2" opacity=".25"/><g id="windArrow"><path d="M32 52 L32 14 M32 12 L24 24 M32 12 L40 24" stroke="var(--robot)" stroke-width="4" stroke-linecap="round" fill="none"/></g></svg>
+            <p class="sub" id="windNote">Measured wind at the robot.</p>
+          </div>
         </div>
       </div>
-      <div class="canvas-box">
-        <canvas id="trace" width="1200" height="260" aria-label="Sensor reading over time"></canvas>
-        <div class="legend">
-          <span><i style="background:var(--accent)"></i>true gas at robot (as an ideal sensor would read it)</span>
+
+      <div class="tracebox">
+        <canvas id="trace" width="1200" height="260" aria-label="Sensor reading over the last 60 seconds"></canvas>
+        <div class="key" id="traceKey">
+          <span><i style="background:var(--gas)"></i>true gas at the robot (ideal sensor)</span>
           <span><i style="background:var(--robot)"></i>MOX sensor reading</span>
           <span><i style="background:var(--good)"></i>lag-corrected estimate (sensor-aware)</span>
-          <span>- - detection threshold</span>
+          <span><i style="background:var(--left)"></i>left nostril</span>
+          <span><i style="background:var(--right)"></i>right nostril</span>
+          <span>dashed line: detection threshold</span>
         </div>
       </div>
       <div class="stats" id="stats"></div>
     </div>
 
-    <form class="rack" id="controls" autocomplete="off">
-      <div class="buttons">
-        <button type="button" class="primary" id="play">Pause</button>
-        <button type="button" id="reset">Restart</button>
-        <button type="button" id="newscen">New scenario</button>
+    <form class="panel" id="controls" autocomplete="off">
+      <div class="transport">
+        <button type="button" class="btn go" id="play">Pause</button>
+        <button type="button" class="btn" id="reset">Restart</button>
+        <button type="button" class="btn" id="newscen">New scene</button>
       </div>
-      <fieldset>
-        <legend>Search strategy</legend>
-        <div class="field">
-          <select id="strategy">
-            <option value="infotaxis">Infotaxis (belief map) + A* path</option>
-            <option value="moth">Moth surge-and-cast</option>
-            <option value="gradient">Gradient ascent</option>
-            <option value="random">Random walk</option>
-          </select>
-        </div>
-        <label class="check"><input type="checkbox" id="sensorAware"><span>Sensor-aware: correct the MOX lag before deciding</span></label>
-      </fieldset>
-      <fieldset>
-        <legend>Gas sensor (MOX)</legend>
+      <div class="tabs" role="tablist" aria-label="Settings">
+        <button type="button" role="tab" id="tab-animal" aria-controls="pane-animal" aria-selected="true">Animal</button>
+        <button type="button" role="tab" id="tab-sensor" aria-controls="pane-sensor" aria-selected="false">Sensor</button>
+        <button type="button" role="tab" id="tab-robot" aria-controls="pane-robot" aria-selected="false">Robot</button>
+        <button type="button" role="tab" id="tab-air" aria-controls="pane-air" aria-selected="false">Air</button>
+        <button type="button" role="tab" id="tab-view" aria-controls="pane-view" aria-selected="false">View</button>
+      </div>
+
+      <div class="pane" role="tabpanel" id="pane-animal" aria-labelledby="tab-animal">
+        <div class="animals" role="radiogroup" aria-label="Search strategy" id="animalList"></div>
+        <label class="toggle"><input type="checkbox" id="sensorAware"><span>Sensor-aware: correct the MOX lag before deciding</span></label>
+      </div>
+      <div class="pane" role="tabpanel" id="pane-sensor" aria-labelledby="tab-sensor" hidden>
         <div class="field"><label for="tauRise">Response time τ <output id="tauRiseOut"></output></label><input type="range" id="tauRise" min="-1.6" max="2.3" step="0.05"></div>
         <div class="field"><label for="decayRatio">Recovery / response ratio <output id="decayRatioOut"></output></label><input type="range" id="decayRatio" min="1" max="6" step="0.5"></div>
         <div class="field"><label for="noise">Noise <output id="noiseOut"></output></label><input type="range" id="noise" min="0" max="0.2" step="0.01"></div>
-      </fieldset>
-      <fieldset>
-        <legend>Robot</legend>
+        <div class="field"><label for="stereoBaseline">Nostril spacing (rat) <output id="stereoBaselineOut"></output></label><input type="range" id="stereoBaseline" min="0.2" max="1.4" step="0.05"></div>
+        <p class="hint">A rat's nostrils are a few millimetres apart; a robot needs its two sensors on arms to tell left from right in a puff of gas.</p>
+      </div>
+      <div class="pane" role="tabpanel" id="pane-robot" aria-labelledby="tab-robot" hidden>
         <div class="field"><label for="robotSpeed">Speed <output id="robotSpeedOut"></output></label><input type="range" id="robotSpeed" min="0.1" max="3" step="0.05"></div>
         <p class="hint" id="vtau"></p>
-      </fieldset>
-      <fieldset>
-        <legend>Air flow</legend>
+      </div>
+      <div class="pane" role="tabpanel" id="pane-air" aria-labelledby="tab-air" hidden>
         <div class="field"><label for="windSpeed">Wind speed <output id="windSpeedOut"></output></label><input type="range" id="windSpeed" min="0.2" max="2" step="0.05"></div>
         <div class="field"><label for="windDir">Wind blows toward <output id="windDirOut"></output></label><input type="range" id="windDir" min="-180" max="180" step="5"></div>
         <div class="field"><label for="driftStdDeg">Direction wander <output id="driftStdDegOut"></output></label><input type="range" id="driftStdDeg" min="0" max="45" step="1"></div>
-      </fieldset>
-      <fieldset>
-        <legend>Display</legend>
+      </div>
+      <div class="pane" role="tabpanel" id="pane-view" aria-labelledby="tab-view" hidden>
         <div class="field"><label for="simSpeed">Playback speed <output id="simSpeedOut"></output></label><input type="range" id="simSpeed" min="1" max="30" step="1"></div>
-        <label class="check"><input type="checkbox" id="showBelief" checked><span>Show belief map</span></label>
-        <label class="check"><input type="checkbox" id="showWind" checked><span>Show wind arrows</span></label>
-        <label class="check"><input type="checkbox" id="showSource" checked><span>Show the true leak</span></label>
+        <label class="toggle"><input type="checkbox" id="showBelief" checked><span>Show belief map (infotaxis)</span></label>
+        <label class="toggle"><input type="checkbox" id="showWind" checked><span>Show wind arrows</span></label>
+        <label class="toggle"><input type="checkbox" id="showSource" checked><span>Show the true leak</span></label>
         <div class="field">
           <span class="hint">Clicking the floor places the</span>
-          <div class="seg" role="radiogroup">
+          <div class="seg" role="radiogroup" aria-label="Click places">
             <input type="radio" name="place" id="placeLeak" value="leak" checked><label for="placeLeak">Leak</label>
             <input type="radio" name="place" id="placeRobot" value="robot"><label for="placeRobot">Robot</label>
           </div>
         </div>
-        <div class="field"><label for="seed">Scenario seed</label><input type="number" id="seed" min="1" step="1"></div>
-      </fieldset>
+        <div class="field"><label for="seed">Scene number</label><input type="number" id="seed" min="1" step="1" inputmode="numeric"></div>
+      </div>
     </form>
   </div>
+</div>
 
-  <section id="compare">
-    <h2>Compare strategies on this setting</h2>
-    <p class="lede">Runs every strategy on the same randomized scenarios (leak, start point and wind turbulence vary; your sensor, speed and wind settings stay fixed). Runs in your browser; 10 trials take about half a minute.</p>
-    <div class="buttons">
-      <button type="button" class="primary" id="runBatch">Run 10 trials per strategy</button>
-      <span class="progress" id="batchProgress"></span>
+<section class="band" id="animals">
+  <div class="in">
+    <div class="head">
+      <h2>Five ways to follow a smell</h2>
+      <p class="lede">Each search strategy copies how an organism finds an odour source. They all drive the same robot with the same sensors, so the only difference is the behaviour. Scores are the share of 100 identical scenarios in which the robot reached the leak.</p>
     </div>
-    <div class="table-wrap"><table id="batchTable">
-      <thead><tr><th>Strategy</th><th>Success</th><th>Median time [s]</th><th>Path efficiency</th><th>Median estimate error [m]</th><th>Collisions / trial</th></tr></thead>
-      <tbody><tr><td colspan="6" style="text-align:left;color:var(--ink-2)">Press the button to run the comparison.</td></tr></tbody>
-    </table></div>
-  </section>
+    <div class="playbook" id="playbook"></div>
+  </div>
+</section>
 
-  <section>
-    <h2>What is being simulated</h2>
-    <div class="cards">
-      <div class="card"><h3>Factory and wind</h3><p>A 30 × 20 m hall with tanks, skids, pipe racks and a partition. Ventilation air flows around the equipment (a potential-flow solution on a 25 cm grid) and its direction wanders slowly. Air mixes harder in the wake of equipment.</p></div>
-      <div class="card"><h3>Filament plume</h3><p>The leak releases puffs of gas at random times. Each puff drifts with the wind, is pushed around by eddies and slowly grows and dilutes. Between puffs there is clean air, so the signal is intermittent, as in real plumes.</p></div>
-      <div class="card"><h3>MOX sensor</h3><p>Response follows a power law, <span class="mono">a·C<sup>0.6</sup></span>, with a first-order lag: it rises with time constant τ and recovers more slowly. Noise is added and a threshold decides “gas / no gas”. A fast robot can cross a filament before the sensor notices.</p></div>
-      <div class="card"><h3>Robot</h3><p>A differential-drive robot with a top speed, a turn-rate limit and a body radius. It knows the floor plan, measures local wind with an anemometer and bumps (and counts a collision) if it hits equipment.</p></div>
+<section class="band deep" id="biology">
+  <div class="in">
+    <div class="head">
+      <h2>From animal senses to robot hardware</h2>
+      <p class="lede">Every part of the robot stands in for a sense organ or a habit that animals use when they track a scent.</p>
     </div>
-    <h2>Strategies</h2>
-    <div class="cards">
-      <div class="card"><h3>Random walk</h3><p>Straight runs in random directions. The baseline every other strategy should beat.</p></div>
-      <div class="card"><h3>Gradient ascent</h3><p>Keeps its heading while the reading rises and turns randomly when it falls, like a bacterium. Patchy plumes give it false gradients.</p></div>
-      <div class="card"><h3>Moth surge-and-cast</h3><p>From the male moth: surge upwind on contact, cast crosswind in widening zig-zags when contact is lost, and sweep the hall crosswind when lost for long.</p></div>
-      <div class="card"><h3>Infotaxis + A*</h3><p>Keeps a probability map of where the leak could be, updated with every hit and miss, and moves where it expects to learn the most. Once the map is confident it plans an obstacle-free A* path to the most likely spot.</p></div>
-    </div>
-  </section>
+    <div class="map" id="mapping"></div>
+  </div>
+</section>
 
-  <section id="results">
-    <h2>Benchmark results (Python simulator)</h2>
-    <p class="lede" id="resultsNote">From the reproducible Python benchmark: 100 identical randomized scenarios per strategy. Infotaxis + A* reached the leak in 98% of trials, moth surge-and-cast in 56%, random walk in 25% and gradient ascent in 20%. Across sensor response times τ and speeds v, the belief-based robot keeps its success while v·τ stays below about 3.3 m; correcting the sensor lag removes most of that limit.</p>
+<section class="band alt" id="compare">
+  <div class="in">
+    <div class="head">
+      <h2>Race the animals on your settings</h2>
+      <p class="lede">Runs every strategy on the same randomised scenes (leak, start point and turbulence change; your sensor, speed, nostril and wind settings stay fixed). It runs in your browser: 10 trials each take about a minute.</p>
+    </div>
+    <div class="row">
+      <button type="button" class="btn go" id="runBatch">Run 10 trials per strategy</button>
+      <span class="progress" id="batchProgress">Press the button to start.</span>
+    </div>
+    <div class="cmp" id="batchTable">
+      <div class="cmprow headrow"><span class="lab" style="text-align:left">Strategy</span><span style="text-align:left">Success</span><span>Median time</span><span>Path efficiency</span><span>Estimate error</span><span>Collisions</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="results">
+  <div class="in">
+    <div class="head">
+      <h2>The rat out-tracks the moth; infotaxis still wins</h2>
+      <p class="lede" id="resultsNote">From the reproducible Python benchmark: 100 identical randomised scenarios per strategy (0.5 m/s robot, 1 s sensor), plus a sweep of 36 speed and sensor-lag settings with 30 trials each.</p>
+    </div>
+    <div class="big" id="bigbars"></div>
+    <div class="findings" id="findings"></div>
     <div class="figs">
-      <figure><img src="figures/success_rate.png" alt="Success rate per strategy" loading="lazy"><figcaption>Success rate with 95% confidence intervals.</figcaption></figure>
+      <figure><img src="figures/success_rate.png" alt="Success rate per strategy with 95% confidence intervals" loading="lazy"><figcaption>Success rate with 95% confidence intervals.</figcaption></figure>
       <figure><img src="figures/time_to_find.png" alt="Time to reach the leak per strategy" loading="lazy"><figcaption>Time to reach the leak in successful trials.</figcaption></figure>
       <figure><img src="figures/design_rule_collapse.png" alt="Success rate against speed times sensor time constant" loading="lazy"><figcaption>Speed × sensor lag: success depends on how far the robot travels during one sensor time constant.</figcaption></figure>
-      <figure><img src="figures/speed_vs_lag_infotaxis.png" alt="Heatmap of success rate over robot speed and sensor time constant for infotaxis" loading="lazy"><figcaption>Infotaxis success over robot speed and sensor response time.</figcaption></figure>
+      <figure><img src="figures/speed_vs_lag_rat.png" alt="Heatmap of rat stereo success over robot speed and sensor time constant" loading="lazy"><figcaption>Rat stereo sniffing over robot speed and sensor response time.</figcaption></figure>
+      <figure><img src="figures/speed_vs_lag_infotaxis.png" alt="Heatmap of infotaxis success over robot speed and sensor time constant" loading="lazy"><figcaption>Infotaxis over robot speed and sensor response time.</figcaption></figure>
+      <figure><img src="figures/robustness.png" alt="Success rate under more turbulence, sensor noise and wind drift" loading="lazy"><figcaption>Robustness to turbulence, sensor noise and wind drift.</figcaption></figure>
     </div>
-  </section>
+  </div>
+</section>
 
-  <footer>
-    Course project: Bio-Inspired Chemical Leak Localization for Autonomous Factory Robots. Source, Python simulator and report: <a href="https://github.com/AnanthN2007/bioinspired-leak-localization">github.com/AnanthN2007/bioinspired-leak-localization</a>. This page runs a JavaScript port of the same models.
-  </footer>
-</div>
+<section class="band alt" id="model">
+  <div class="in">
+    <div class="head"><h2>What is being simulated</h2></div>
+    <div class="model">
+      <div class="card"><h3>Factory and wind</h3><p>A 30 × 20 m hall with tanks, skids, pipe racks and a partition. Ventilation air flows around the equipment (a potential-flow solution on a 25 cm grid) and its direction wanders slowly. Air mixes harder in the wake of equipment.</p></div>
+      <div class="card"><h3>Filament plume</h3><p>The leak releases puffs of gas at random times. Each puff drifts with the wind, is pushed around by eddies and slowly grows and dilutes. Between puffs there is clean air, so the signal is intermittent, as in real plumes.</p></div>
+      <div class="card"><h3>MOX sensors</h3><p>Response follows a power law, a·C<sup>0.6</sup>, with a first-order lag: it rises with time constant τ and recovers more slowly. Noise is added and a threshold decides “gas or no gas”. The rat robot carries two extra sensors of the same type on arms to its left and right.</p></div>
+      <div class="card"><h3>Robot</h3><p>A differential-drive robot with a top speed, a turn-rate limit and a body radius. It knows the floor plan, measures local wind with an anemometer and bumps (and counts a collision) if it hits equipment.</p></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="in">
+    <p>Course project: Bio-Inspired Chemical Leak Localization for Autonomous Factory Robots, a sensor-aware simulation study.</p>
+    <p>Source, Python simulator and report: <a href="https://github.com/AnanthN2007/bioinspired-leak-localization">github.com/AnanthN2007/bioinspired-leak-localization</a>. This page runs a JavaScript port of the same models.</p>
+  </div>
+</footer>
 <script src="sim.js"></script>
 <script src="app.js"></script>
 </body>

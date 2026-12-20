@@ -11,10 +11,12 @@ from matplotlib.patches import Circle, Rectangle  # noqa: E402
 
 # Categorical slots assigned in a fixed order (one colour per strategy everywhere).
 COLORS = {"random": "#257de0", "gradient": "#f47230", "moth": "#00b894", "moth_aware": "#f2a600",
-          "infotaxis": "#ee7fac", "infotaxis_aware": "#008a17"}
+          "infotaxis": "#ee7fac", "infotaxis_aware": "#008a17", "rat": "#8c564b", "rat_aware": "#6a3d9a"}
 LABELS = {"random": "Random walk", "gradient": "Gradient ascent", "moth": "Moth surge-cast",
           "moth_aware": "Moth (sensor-aware)", "infotaxis": "Infotaxis + A*",
-          "infotaxis_aware": "Infotaxis + A* (sensor-aware)"}
+          "infotaxis_aware": "Infotaxis + A* (sensor-aware)", "rat": "Rat stereo sniffing",
+          "rat_aware": "Rat stereo (sensor-aware)"}
+ORDER = ["random", "gradient", "moth", "moth_aware", "rat", "rat_aware", "infotaxis", "infotaxis_aware"]
 
 
 def draw_map(ax, fmap):
